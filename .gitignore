@@ -1,0 +1,6 @@
+.DS_Store
+Thumbs.db
+*.log
+
+# 本地 AI 提示词
+/prompts/
