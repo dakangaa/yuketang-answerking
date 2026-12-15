@@ -4,6 +4,12 @@
 
 ## 安装
 
+1. 在浏览器中安装 [Tampermonkey（篡改猴）](https://www.tampermonkey.net/)。
+2. 打开 [GitHub 上的用户脚本](https://raw.githubusercontent.com/dakangaa/yuketang-answerking/main/yuketang-answerking.user.js)，在 Tampermonkey 的确认页面点击「安装」或「更新」。
+3. 打开或刷新雨课堂网页，点击右下角的「雨课堂答题王」悬浮条。需要 AI 作答时，在设置中填写接口服务、API key 和模型。
+
+从 GitHub 安装后，Tampermonkey 会按照自身的更新设置检查仓库 `main` 分支。早期的手动安装版关闭了更新检查，可打开安装链接覆盖一次。
+
 ## 功能
 
 - **来题提醒**。监听课堂 WebSocket 消息，从网页请求和课件数据补全题干、选项及图片。支持提示音、桌面通知、标签页标题闪烁和 ntfy 推送。
@@ -30,6 +36,8 @@
 ## 开发与测试
 
 主脚本为 `yuketang-answerking.user.js`。核心测试通过 Node.js 模拟浏览器、课堂消息和接口响应，覆盖课件解析、来题去重、AI 请求与答案提交。无需安装依赖。
+
+发布新版时，同步提高脚本头部的 `@version` 和脚本内部显示的版本号，然后推送到 `main`。
 
 ```bash
 node --check yuketang-answerking.user.js

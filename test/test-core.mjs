@@ -142,8 +142,12 @@ assert.ok(!src.includes('API key（仅保存在本地）'), 'API key 标签应�
 assert.ok(!src.includes('ntfy topic（不能含空格；相当于密码，请保密）'), 'ntfy 标签应保持简洁');
 assert.match(src, /provider:\s*'',/, '新安装不应预选 AI 服务商');
 assert.match(src, /textModel:\s*'',/, '新安装不应预填模型');
-assert.doesNotMatch(src, /^\/\/ @updateURL\b/m, '本地版本应移除上游更新地址');
-assert.match(src, /^\/\/ @downloadURL\s+none$/m, '本地版本应关闭更新检查');
+// GitHub 安装版应从本项目获取新版本，原脚本标识用于延续已安装版本的设置。
+const releaseURL = 'https://raw.githubusercontent.com/dakangaa/yuketang-answerking/main/yuketang-answerking.user.js';
+for (const key of ['updateURL', 'downloadURL']) {
+  assert.strictEqual(src.match(new RegExp(`^// @${key}[ \\t]+(\\S+)$`, 'm'))?.[1], releaseURL);
+}
+assert.match(src, /^\/\/ @namespace[ \t]+yuketang-answerking\.local$/m);
 vm.runInContext(src, sandbox, { filename: 'yuketang-answerking.user.js' });
 
 const yuketang = sandbox.unsafeWindow.__yuketangAnswerking;

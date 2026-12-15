@@ -1,10 +1,13 @@
 // ==UserScript==
 // @name         雨课堂答题王
 // @namespace    yuketang-answerking.local
-// @version      1.1.0
-// @description  雨课堂来题提醒与 AI 参考答案，可按课堂启用自动提交。
-// @author       yuketang-lite contributors
-// @downloadURL  none
+// @version      1.1.1
+// @description  提醒雨课堂来题，调用用户配置的 AI 生成参考答案，并在课堂设置允许时自动提交作答。
+// @author       dakangaa, yuketang-lite contributors
+// @homepageURL  https://github.com/dakangaa/yuketang-answerking
+// @supportURL   https://github.com/dakangaa/yuketang-answerking/issues
+// @updateURL    https://raw.githubusercontent.com/dakangaa/yuketang-answerking/main/yuketang-answerking.user.js
+// @downloadURL  https://raw.githubusercontent.com/dakangaa/yuketang-answerking/main/yuketang-answerking.user.js
 // @match        *://yuketang.cn/*
 // @match        *://*.yuketang.cn/*
 // @grant        GM_getValue
@@ -19,6 +22,30 @@
 // @noframes
 // @license      MIT
 // ==/UserScript==
+
+/*
+MIT License
+
+Copyright (c) 2026 yuketang-lite contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+*/
 
 (() => {
   'use strict';
@@ -1688,7 +1715,7 @@
     // 调试句柄不暴露设置对象，避免页面脚本读取 API key。
     try {
       unsafeWindow.__yuketangAnswerking = {
-        version: '1.1.0',
+        version: '1.1.1',
         session,
         Presentations,
         onWSFrame: (url, data) => onWSFrame(url, data),
