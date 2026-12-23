@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         雨课堂答题王
 // @namespace    yuketang-answerking.local
-// @version      1.1.3
+// @version      1.1.4
 // @description  提醒雨课堂来题，调用用户配置的 AI 生成参考答案，并在课堂设置允许时自动提交作答。
 // @author       dakangaa, yuketang-lite contributors
 // @homepageURL  https://github.com/dakangaa/yuketang-answerking
@@ -761,8 +761,10 @@ SOFTWARE.
 
   async function submitAIAnswer(rec, task, permission, parsed) {
     let randomSelection = '';
-    const status = message => {
+    const status = (message, confirmed = false) => {
       rec.submitStatus = randomSelection ? `${randomSelection}。${message}` : message;
+      // 记录服务端是否确认, 让详情页按提交结果显示刷新提示。
+      rec.submitConfirmed = confirmed;
       UI.refreshQuestionView(rec.id);
     };
     const now = Date.now();
@@ -782,7 +784,7 @@ SOFTWARE.
     status('正在提交…');
     try {
       const ok = await sendClassroomAnswer(task.id, Number(rec.type), result);
-      status(ok ? '答案已提交' : '提交未获确认，请在课堂页面核对');
+      status(ok ? '答案已提交' : '提交未获确认，请在课堂页面核对', ok);
     } catch {
       status('提交未获确认，请在课堂页面核对');
     }
@@ -1324,6 +1326,9 @@ SOFTWARE.
         ${r.aiState === 'done' ? '<button class="act" data-act="copy">📋 复制答案</button>' : ''}
       </div>`);
       if (r.submitStatus) h.push('<div class="muted">' + esc(r.submitStatus) + '</div>');
+      if (r.submitConfirmed) {
+        h.push('<div class="muted">课程网页显示的结果可能没有更新，刷新页面即可看到成功提交</div>');
+      }
       h.push(`</div>`);
     }
 
@@ -1654,7 +1659,7 @@ SOFTWARE.
     // 调试句柄不暴露设置对象，避免页面脚本读取 API key。
     try {
       unsafeWindow.__yuketangAnswerking = {
-        version: '1.1.3',
+        version: '1.1.4',
         session,
         Presentations,
         onWSFrame: (url, data) => onWSFrame(url, data),

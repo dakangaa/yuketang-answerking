@@ -35,7 +35,24 @@ class FakeElement {
     if (selector === '[data-act]' && this.innerHTML.includes('data-act="fetch-models"')) {
       controls.fetchModels = new FakeElement('button');
       controls.fetchModels.dataset.act = 'fetch-models';
-      return [controls.fetchModels];
+      controls.back = new FakeElement('button');
+      controls.back.dataset.act = 'back';
+      return [controls.fetchModels, controls.back];
+    }
+    if (selector === '[data-act]' && this.innerHTML.includes('data-act="back"')) {
+      controls.back = new FakeElement('button');
+      controls.back.dataset.act = 'back';
+      return [controls.back];
+    }
+    if (selector === '[data-q]') {
+      // 模拟点击最近题目, 从面板实际渲染的内容检查提交提示。
+      controls.questionPanel = this;
+      controls.questions = [...this.innerHTML.matchAll(/data-q="([^"]+)"/g)].map(([, id]) => {
+        const question = new FakeElement('div');
+        question.dataset.q = id;
+        return question;
+      });
+      return controls.questions;
     }
     if (selector === 'input[data-k], select[data-k], textarea[data-k]' && this.innerHTML.includes('data-k="autoSubmit"')) {
       controls.autoSubmit = new FakeElement('input');
@@ -405,6 +422,19 @@ const randomRejected = await waitAI('115');
 check('随机提交未获确认时仍显示实际选择的选项', () => {
   assert.deepStrictEqual(calls.answers[8].body.result, ['C']);
   assert.match(randomRejected.submitStatus, /随机选择 C。提交未获确认/);
+});
+
+const refreshHint = '课程网页显示的结果可能没有更新，刷新页面即可看到成功提交';
+check('自动提交成功时在提交状态下方显示刷新提示', () => {
+  controls.back.listeners.click({ stopPropagation() {} });
+  controls.questions.find(question => question.dataset.q === '116').listeners.click();
+  assert.ok(controls.questionPanel.innerHTML.includes(`答案已提交</div><div class="muted">${refreshHint}</div>`));
+});
+check('自动提交未获确认时不显示刷新提示', () => {
+  controls.back.listeners.click({ stopPropagation() {} });
+  controls.questions.find(question => question.dataset.q === '115').listeners.click();
+  assert.match(controls.questionPanel.innerHTML, /提交未获确认/);
+  assert.ok(!controls.questionPanel.innerHTML.includes(refreshHint));
 });
 
 console.log('\n===== yuketang-answerking 核心逻辑测试结果 =====');
