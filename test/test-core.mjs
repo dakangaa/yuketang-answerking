@@ -45,6 +45,7 @@ class FakeElement {
       controls.provider = new FakeElement('select');
       controls.provider.dataset.k = 'provider';
       controls.settingsBody = this.panelBody;
+      controls.settingsHTML = this.innerHTML;
       return [controls.autoSubmit, controls.provider];
     }
     return [];
@@ -250,11 +251,13 @@ const options = [
   { key: 'C', value: '部署 Deploy' }, { key: 'D', value: '决策 Decide' },
 ];
 await waitAI('p11');
-const problems = Array.from({ length: 16 }, (_, index) => {
+const problems = Array.from({ length: 19 }, (_, index) => {
   const problemId = 100 + index;
-  const problemType = { 102: 2, 103: 5, 113: 4 }[problemId] ?? 1;
+  const problemType = { 102: 2, 103: 5, 113: 4, 116: 2, 117: 2, 118: 5 }[problemId] ?? 1;
   const problem = { problemId, problemType, body: 'IDEAL 模型中的 D 代表什么？' };
-  if (problemType === 1 || problemType === 2) problem.options = problemId === 112 ? [] : options;
+  if (problemType === 1 || problemType === 2) {
+    problem.options = { 112: [], 117: options.slice(0, 1) }[problemId] ?? options;
+  }
   return { id: 'slide-' + problemId, shapes: [{ text: '诊断 Diagnosing' }], problem };
 });
 yuketang.Presentations.ingest({ data: { slides: problems } }, PRES_URL);
@@ -282,6 +285,9 @@ check('重复解锁不会重复提交', () => assert.strictEqual(calls.answers.l
 calls.menu['打开助手面板']();
 controls.settings.listeners.click({ stopPropagation() {} });
 check('课堂设置默认勾选自动提交', () => assert.strictEqual(controls.autoSubmit.checked, true));
+check('自动提交设置说明随机选择规则', () => {
+  assert.match(controls.settingsHTML, /本课堂自动提交 AI 答案[\s\S]*选择题未识别到答案时，则随机选择/);
+});
 controls.settingsBody.scrollTop = 120;
 controls.provider.value = 'bigmodel';
 controls.provider.listeners.change();
@@ -315,12 +321,12 @@ check('简答保留换行和花括号，只提交正文', () => {
 
 const skipped = [
   [104, '[C] 诊断 Diagnosing', {}, '选项字母与原文冲突'],
-  [105, '[] 诊断 Diagnosing', {}, '选择题缺少字母'],
   [106, '[B]', {}, '选择题缺少选项原文'],
   [107, '[B] 诊断 Diagnosing', { dt: Date.now() - 2000, limit: 1 }, '已超过答题时限'],
-  [112, '[B] 诊断 Diagnosing', {}, '课件缺少选项编号'],
+  [112, '[]', {}, '课件缺少选项编号'],
   [113, '[] 填空内容', {}, '填空题'],
-  [115, 'A 不正确，答案是 [B] 诊断 Diagnosing', {}, '选项标记出现在解释中'],
+  [117, '[]', {}, '多选题可用选项不足'],
+  [118, '没有识别到简答正文', {}, '简答题缺少正文标记'],
 ];
 for (const [id, reply, timing, description] of skipped) {
   aiReply = reply;
@@ -371,6 +377,35 @@ await waitAI('114');
 check('换课后恢复默认勾选并提交新题', () => {
   assert.strictEqual(calls.answers.length, 6);
   assert.strictEqual(calls.answers[5].body.problemId, 114);
+});
+
+// 固定随机值, 检查单选选择与多选排除的是同一个位置。
+sandbox.Math = Object.create(Math);
+sandbox.Math.random = () => 0.6;
+aiReply = '[] 诊断 Diagnosing';
+unlock(105);
+const randomSingle = await waitAI('105');
+check('单选没有识别到选项时随机提交一项并显示结果', () => {
+  assert.strictEqual(randomSingle.aiAnswer, aiReply);
+  assert.deepStrictEqual(calls.answers[6].body.result, ['C']);
+  assert.strictEqual(randomSingle.submitStatus, '未识别到答案，随机选择 C。答案已提交');
+});
+
+aiReply = '[]';
+unlock(116);
+const randomMulti = await waitAI('116');
+check('多选没有识别到选项时随机排除一项并显示提交结果', () => {
+  assert.deepStrictEqual(calls.answers[7].body.result, ['A', 'B', 'D']);
+  assert.strictEqual(randomMulti.submitStatus, '未识别到答案，随机选择 A、B、D。答案已提交');
+});
+
+answerCode = -1;
+aiReply = 'A 不正确，答案是 [B] 诊断 Diagnosing';
+unlock(115);
+const randomRejected = await waitAI('115');
+check('随机提交未获确认时仍显示实际选择的选项', () => {
+  assert.deepStrictEqual(calls.answers[8].body.result, ['C']);
+  assert.match(randomRejected.submitStatus, /随机选择 C。提交未获确认/);
 });
 
 console.log('\n===== yuketang-answerking 核心逻辑测试结果 =====');

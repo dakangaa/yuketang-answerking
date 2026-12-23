@@ -750,6 +750,19 @@ SOFTWARE.
     )) ? keys : null;
   }
 
+  function randomChoiceResult(rec, parsed) {
+    // 已识别到选项字母时仍按原规则核对, 核对失败也不改选。
+    if (parsed?.blocks.some(block => block.key)) return null;
+    const type = Number(rec.type);
+    if (type !== 1 && type !== 2) return null;
+    const keys = (rec.content.options || []).map(option => option.key);
+    if (keys.length < (type === 2 ? 2 : 1)) return null;
+
+    // 单选保留随机选中的一项, 多选排除随机选中的一项。
+    const picked = keys[Math.floor(Math.random() * keys.length)];
+    return type === 1 ? [picked] : keys.filter(key => key !== picked);
+  }
+
   function rememberAnswerRequest(url, body) {
     if (typeof body !== 'string' || !String(url).includes(ANSWER_PATH)) return;
     try {
@@ -787,8 +800,9 @@ SOFTWARE.
   }
 
   async function submitAIAnswer(rec, task, permission, parsed) {
+    let randomSelection = '';
     const status = message => {
-      rec.submitStatus = message;
+      rec.submitStatus = randomSelection ? `${randomSelection}。${message}` : message;
       UI.refreshQuestionView(rec.id);
     };
     const now = Date.now();
@@ -798,8 +812,11 @@ SOFTWARE.
     }
     const key = task.lessonId + ':' + task.id;
     if (rec.content.answered || answerRequests.has(key)) return status('已跳过自动提交：检测到已有作答');
-    const result = resultForSubmission(rec, parsed);
+    const verified = resultForSubmission(rec, parsed);
+    const random = verified === null ? randomChoiceResult(rec, parsed) : null;
+    const result = verified ?? random;
     if (result === null) return status('已跳过自动提交：题型或答案无法核对');
+    if (random) randomSelection = `未识别到答案，随机选择 ${random.join('、')}`;
     // 先登记请求再发送。超时后保留记录，避免已到达服务器的请求被重复发送。
     answerRequests.add(key);
     status('正在提交…');
@@ -1401,6 +1418,7 @@ SOFTWARE.
         + (autoSubmit?.enabled ? 'checked ' : '')
         + (autoSubmit ? '' : 'disabled ') + '> 本课堂自动提交 AI 答案</label>');
       h.push('<div class="muted">默认开启，需同时开启来题自动识别。只提交单选、多选和简答/主观题。</div>');
+      h.push('<div class="muted">选择题未识别到答案时，则随机选择</div>');
 
       h.push(`<div class="sec">其他</div>`);
       h.push(`<label class="chk"><input type="checkbox" data-k="debug" ${S.debug ? 'checked' : ''}> 调试日志（记录原始帧）</label>`);
