@@ -64,7 +64,7 @@ const fixtureSettings = {
 };
 
 const calls = { notifications: [], chat: [], answers: [], menu: {} };
-let aiReply = '答案：B\n理由：自测通过';
+let aiReply = ' 答案：B\n理由：自测通过\n';
 let answerCode = 0;
 const sandbox = {};
 sandbox.window = sandbox;
@@ -211,10 +211,9 @@ async function waitAI(id, ms = 4000) {
   return yuketang.session.problems.get(id);
 }
 const rec1 = await waitAI('p1');
-check('AI 调用单模型并解析答案', () => {
+check('AI 调用单模型并完整保留回复原文', () => {
   assert.strictEqual(rec1.aiState, 'done', `aiState=${rec1.aiState} err=${rec1.aiError}`);
-  assert.strictEqual(rec1.aiAnswer, 'B');
-  assert.strictEqual(rec1.aiReason, '自测通过');
+  assert.strictEqual(rec1.aiAnswer, ' 答案：B\n理由：自测通过\n');
   const last = calls.chat[calls.chat.length - 1];
   assert.strictEqual(last.model, 'glm-4.5v', '应使用设置的单一模型');
   assert.ok(last.messages[0].content.some(c => c.type === 'image_url'), '消息应包含图片');
@@ -238,15 +237,7 @@ check('新推题正常提醒', () => {
   assert.strictEqual(yuketang.session.problems.get('p11').typeText, '多选题');
 });
 
-// 4. 答案解析纯函数
-check('parseAIAnswer 标准格式', () => {
-  const r = yuketang.parseAIAnswer('答案：A C\n理由：因为是');
-  assert.strictEqual(r.answer, 'A C'); assert.strictEqual(r.reason, '因为是');
-});
-check('parseAIAnswer 无格式兜底', () => {
-  const r = yuketang.parseAIAnswer('这道题选 B');
-  assert.ok(r.answer.includes('B'));
-});
+// 4. 题型名称映射
 check('typeLabel 映射', () => {
   assert.strictEqual(yuketang.typeLabel(1), '单选题');
   assert.strictEqual(yuketang.typeLabel('judge'), '判断题');
@@ -255,11 +246,11 @@ check('typeLabel 映射', () => {
 // 5. 模拟默认提交和课堂设置。
 const lessonSocket = new sandbox.WebSocket('wss://test.yuketang.cn/wsapp/');
 const options = [
-  { key: 'A', value: '开发 Develop' }, { key: 'B', value: '诊断 Diagnosing' },
+  { key: 'A', value: '设计、开发' }, { key: 'B', value: '诊断 Diagnosing' },
   { key: 'C', value: '部署 Deploy' }, { key: 'D', value: '决策 Decide' },
 ];
 await waitAI('p11');
-const problems = Array.from({ length: 15 }, (_, index) => {
+const problems = Array.from({ length: 16 }, (_, index) => {
   const problemId = 100 + index;
   const problemType = { 102: 2, 103: 5, 113: 4 }[problemId] ?? 1;
   const problem = { problemId, problemType, body: 'IDEAL 模型中的 D 代表什么？' };
@@ -272,14 +263,16 @@ function unlock(id, overrides = {}, trusted = true) {
   lessonSocket.receive(event, trusted);
   return event;
 }
-aiReply = '[B]{诊断 Diagnosing}\n理由：D 代表诊断。';
+aiReply = '[B]诊断 Diagnosing\n理由：D 代表诊断。';
 const firstUnlock = unlock(101);
 const single = await waitAI('101');
 check('默认自动提交，课件补齐单选题型和字母', () => {
   assert.strictEqual(single.typeText, '单选题');
-  assert.strictEqual(single.aiAnswer, 'B. 诊断 Diagnosing');
+  assert.strictEqual(single.aiAnswer, aiReply);
   assert.strictEqual(single.submitStatus, '答案已提交');
   assert.match(calls.chat.at(-1).messages[0].content, /B\. 诊断 Diagnosing/);
+  assert.match(calls.chat.at(-1).messages[0].content, /\[A\] 选项原文、\[C\] 选项原文/);
+  assert.doesNotMatch(calls.chat.at(-1).messages[0].content, /[{}]/);
   assert.deepStrictEqual(calls.answers[0].body.result, ['B']);
   assert.strictEqual(calls.answers[0].headers.Authorization, 'Bearer classroom-token');
 });
@@ -306,12 +299,14 @@ check('取消勾选后，当前课堂只显示 AI 答案', () => assert.strictEq
 controls.autoSubmit.checked = true;
 controls.autoSubmit.listeners.change();
 
-aiReply = '[A]{开发 Develop}[C]{部署 Deploy}\n理由：选择两项。';
+aiReply = '[A] 设计、开发、[C] 部署 Deploy\n理由：选择两项。';
 unlock(102);
 await waitAI('102');
-check('多选按字母数组提交', () => assert.deepStrictEqual(calls.answers[1].body.result, ['A', 'C']));
+check('多选按顿号分隔, 保留选项原文中的顿号', () => {
+  assert.deepStrictEqual(calls.answers[1].body.result, ['A', 'C']);
+});
 
-aiReply = '[]{第一行 \\{示例\\}\n第二行}\n理由：简答测试。';
+aiReply = '[] 第一行 {示例}\n第二行\n理由：简答测试。';
 unlock(103);
 await waitAI('103');
 check('简答保留换行和花括号，只提交正文', () => {
@@ -319,12 +314,13 @@ check('简答保留换行和花括号，只提交正文', () => {
 });
 
 const skipped = [
-  [104, '[C]{诊断 Diagnosing}', {}, '选项字母与原文冲突'],
-  [105, '[]{诊断 Diagnosing}', {}, '选择题缺少字母'],
-  [106, '答案：B', {}, '旧格式缺少选项原文'],
-  [107, '[B]{诊断 Diagnosing}', { dt: Date.now() - 2000, limit: 1 }, '已超过答题时限'],
-  [112, '[B]{诊断 Diagnosing}', {}, '课件缺少选项编号'],
-  [113, '[]{填空内容}', {}, '填空题'],
+  [104, '[C] 诊断 Diagnosing', {}, '选项字母与原文冲突'],
+  [105, '[] 诊断 Diagnosing', {}, '选择题缺少字母'],
+  [106, '[B]', {}, '选择题缺少选项原文'],
+  [107, '[B] 诊断 Diagnosing', { dt: Date.now() - 2000, limit: 1 }, '已超过答题时限'],
+  [112, '[B] 诊断 Diagnosing', {}, '课件缺少选项编号'],
+  [113, '[] 填空内容', {}, '填空题'],
+  [115, 'A 不正确，答案是 [B] 诊断 Diagnosing', {}, '选项标记出现在解释中'],
 ];
 for (const [id, reply, timing, description] of skipped) {
   aiReply = reply;
@@ -336,7 +332,7 @@ for (const [id, reply, timing, description] of skipped) {
   });
 }
 
-aiReply = '[B]{诊断 Diagnosing}';
+aiReply = '[B] 诊断 Diagnosing';
 unlock(108, {}, false);
 await waitAI('108');
 check('页面模拟消息不触发自动提交', () => assert.strictEqual(calls.answers.length, 3));

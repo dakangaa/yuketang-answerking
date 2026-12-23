@@ -546,7 +546,6 @@ SOFTWARE.
       firstSeen: Date.now(),
       aiState: 'idle',
       aiAnswer: '',
-      aiReason: '',
       aiError: '',
     };
     if (p.content) {
@@ -645,9 +644,9 @@ SOFTWARE.
       options.length ? '选项：\n' + options.map(o => o.key + '. ' + o.text).join('\n') : '',
       S.customPrompt,
       options.length || kind
-        ? '输出 [A]{选项原文}，多选连续输出各项。无法确认选项编号时输出 []{答案正文}。'
-        : '输出 []{答案正文}。',
-      '无法作答时输出 []{}。正文中的反斜杠和花括号用反斜杠转义。',
+        ? '单选输出 [选项字母] 选项原文，多选用「、」分隔，例如 [A] 选项原文、[C] 选项原文。只填写选中的选项。无法确认选项字母时输出 [] 答案正文。'
+        : '输出 [] 答案正文。',
+      '无法作答时只输出 []。',
       '可在答案下一行添加「理由：」和说明，除此之外只输出答案。',
     ];
     return lines.filter(l => l !== '').join('\n');
@@ -719,38 +718,19 @@ SOFTWARE.
     return `请求失败(HTTP ${status})`;
   }
 
-  function parseAIAnswer(content) {
-    const c = String(content).trim();
-    const structured = parseAnswerBlocks(c);
-    if (structured) {
-      const answer = structured.blocks.map(({ key, text }) => key ? key + '. ' + text : text).join('\n');
-      return { answer, reason: structured.reason };
-    }
-    let answer = '', reason = '';
-    const am = c.match(/答案[:：]\s*([\s\S]*?)(?:\n|$)/i);
-    const rm = c.match(/理由[:：]\s*([\s\S]*?)(?:\n|$)/i);
-    if (am) answer = am[1].trim();
-    if (rm) reason = rm[1].trim();
-    if (!answer && !reason) { answer = c.slice(0, 300); }
-    return { answer, reason };
-  }
-
   function parseAnswerBlocks(content) {
-    // 逐段匹配完整回复。自由文本只供展示，避免从解释中提取字母提交。
-    const c = String(content).trim();
-    const pattern = /\s*\[([A-Z]?)\]\{((?:\\[\\{}]|[^\\{}])*)\}/y;
+    // 只从回复开头读取答案, 另起一行的理由不参与提交。
+    const answer = content.trim().split(/\r?\n理由[:：]/, 1)[0];
+    if (answer.startsWith('[]')) return { blocks: [{ key: '', text: answer.slice(2).trim() }] };
+
+    // 顿号后有选项标记才分段, 保留选项原文中的普通顿号。
     const blocks = [];
-    let end = 0;
-    let match;
-    while ((match = pattern.exec(c))) {
-      blocks.push({ key: match[1], text: match[2].replace(/\\([\\{}])/g, '$1').trim() });
-      end = pattern.lastIndex;
+    for (const part of answer.split(/\s*、\s*(?=\[[A-Z]\])/)) {
+      const match = part.match(/^\[([A-Z])\]([\s\S]*)$/);
+      if (!match) return null;
+      blocks.push({ key: match[1], text: match[2].trim() });
     }
-    if (!blocks.length) return null;
-    const tail = c.slice(end);
-    const reason = tail.match(/^\r?\n理由[:：][ \t]*(.+)$/);
-    if (tail && !reason) return null;
-    return { blocks, reason: reason ? reason[1].trim() : '' };
+    return { blocks };
   }
 
   function resultForSubmission(rec, parsed) {
@@ -880,10 +860,8 @@ SOFTWARE.
     }
 
     if (res.ok) {
-      const { answer, reason } = parseAIAnswer(res.content);
       rec.aiState = 'done';
-      rec.aiAnswer = answer;
-      rec.aiReason = reason;
+      rec.aiAnswer = res.content;
     } else {
       rec.aiState = 'error';
       rec.aiError = res.error || '未知错误';
@@ -1358,7 +1336,7 @@ SOFTWARE.
       }
       if (r.aiState === 'running') h.push(`<div class="ai-box">AI 识别中…</div>`);
       else if (r.aiState === 'done') {
-        h.push(`<div class="ai-box"><b>参考答案：${esc(r.aiAnswer)}</b>${r.aiReason ? `\n理由：${esc(r.aiReason)}` : ''}</div>`);
+        h.push(`<div class="ai-box"><b>参考答案：</b>${esc(r.aiAnswer)}</div>`);
       } else if (r.aiState === 'error') {
         h.push(`<div class="ai-box err">识别失败：${esc(r.aiError)}</div>`);
       } else {
@@ -1447,7 +1425,7 @@ SOFTWARE.
         }
         if (r.content.text) h.push(`<div class="qtext">${esc(clip(r.content.text, 300))}</div>`);
         h.push(`<div class="ai-box ${r.aiState === 'error' ? 'err' : ''}">${r.aiState === 'done'
-          ? `参考答案：${esc(r.aiAnswer)}${r.aiReason ? `\n理由：${esc(r.aiReason)}` : ''}`
+          ? `参考答案：${esc(r.aiAnswer)}`
           : r.aiState === 'error' ? esc(r.aiError) : 'AI 识别中…'}</div>`);
       }
       h.push(`<div class="muted">在课堂页测试时，第 2 步会用课件里的真实题目调 AI；在主界面等无课堂数据的页面，会自动改用内置示例题验证 AI 链路（第 1 步显示 ⏭ 属正常）。第 3 步若失败：检查浏览器/系统通知权限，并先在页面上点击任意位置（解锁声音）。</div>`);
@@ -1498,7 +1476,7 @@ SOFTWARE.
             if (r) askAI(r);
           } else if (act === 'copy') {
             const r = session.problems.get(viewingId);
-            if (r) copyText(`答案：${r.aiAnswer}${r.aiReason ? `\n理由：${r.aiReason}` : ''}`);
+            if (r) copyText(r.aiAnswer);
           } else if (act === 'fetch-models') {
             uiState.modelsMsg = '获取中…'; render();
             fetchModels().then(r => {
@@ -1719,7 +1697,6 @@ SOFTWARE.
         session,
         Presentations,
         onWSFrame: (url, data) => onWSFrame(url, data),
-        parseAIAnswer,
         typeLabel,
       };
     } catch {}
