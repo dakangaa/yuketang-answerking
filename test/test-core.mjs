@@ -55,7 +55,6 @@ class FakeElement {
 const fixtureSettings = {
   paused: false,
   sound: true, desktop: true, titleFlash: false,   // 关闭标题闪烁，避免测试进程被定时器拖住
-  ntfyEnabled: false, ntfyServer: 'https://ntfy.sh', ntfyTopic: '',
   provider: 'bigmodel',
   baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
   apiKey: 'test-key',
@@ -140,7 +139,6 @@ vm.createContext(sandbox);
 const src = readFileSync(new URL('../yuketang-answerking.user.js', import.meta.url), 'utf8');
 assert.ok(!src.includes('AI（OpenAI 兼容接口）'), '设置标题不应使用括号式开发说明');
 assert.ok(!src.includes('API key（仅保存在本地）'), 'API key 标签应保持简洁');
-assert.ok(!src.includes('ntfy topic（不能含空格；相当于密码，请保密）'), 'ntfy 标签应保持简洁');
 assert.match(src, /provider:\s*'',/, '新安装不应预选 AI 服务商');
 assert.match(src, /textModel:\s*'',/, '新安装不应预填模型');
 // GitHub 安装版应从本项目获取新版本，原脚本标识用于延续已安装版本的设置。

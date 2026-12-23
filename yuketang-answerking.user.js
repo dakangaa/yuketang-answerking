@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         雨课堂答题王
 // @namespace    yuketang-answerking.local
-// @version      1.1.1
+// @version      1.1.2
 // @description  提醒雨课堂来题，调用用户配置的 AI 生成参考答案，并在课堂设置允许时自动提交作答。
 // @author       dakangaa, yuketang-lite contributors
 // @homepageURL  https://github.com/dakangaa/yuketang-answerking
@@ -103,9 +103,6 @@ SOFTWARE.
     sound: true,
     desktop: true,
     titleFlash: true,
-    ntfyEnabled: false,
-    ntfyServer: 'https://ntfy.sh',
-    ntfyTopic: '',
     provider: '',
     baseUrl: '',
     apiKey: '',
@@ -245,42 +242,6 @@ SOFTWARE.
       } catch {}
       return false;
     }
-  }
-
-  function ntfyValidTopic() { return /^\S{1,64}$/.test(S.ntfyTopic || ''); }
-  function ntfyRawPost(url, headers, body) {
-    return new Promise((resolve) => {
-      GM_xmlhttpRequest({
-        method: 'POST', url, timeout: 12000, headers, data: body,
-        onload: (r) => resolve(r.status >= 200 && r.status < 300 ? true : `HTTP ${r.status}`),
-        onerror: () => resolve('网络错误'),
-        ontimeout: () => resolve('超时'),
-      });
-    });
-  }
-  // Chromium 不接受含中文或 emoji 的自定义请求头；失败时回退到 topic 路径的纯文本请求。
-  async function ntfyPush(title, message, opts = {}) {
-    if (!S.ntfyEnabled) return { ok: false, detail: 'ntfy 未开启' };
-    if (!ntfyValidTopic()) return { ok: false, detail: `topic 无效（不能含空格）: ${JSON.stringify(S.ntfyTopic)}` };
-    const server = (S.ntfyServer || 'https://ntfy.sh').replace(/\/+$/, '');
-    const json = { topic: S.ntfyTopic, title, message, tags: ['bell'], priority: 'high' };
-    if (opts.clickUrl && /^https?:\/\//.test(opts.clickUrl)) {
-      json.click = opts.clickUrl;
-      json.actions = [{ action: 'view', label: '打开课堂页', url: opts.clickUrl, clear: true }];
-    }
-    let r = await ntfyRawPost(`${server}/`, { 'Content-Type': 'application/json' }, JSON.stringify(json));
-    if (r !== true) {
-      r = await ntfyRawPost(`${server}/${encodeURIComponent(S.ntfyTopic)}`, { 'Content-Type': 'text/plain' }, message);
-    }
-    if (r !== true) {
-      console.warn(TAG, 'ntfy 推送失败：', r, 'server=', server, 'topic=', S.ntfyTopic);
-      return { ok: false, detail: `${r}（检查 topic 是否正确、网络是否可达）` };
-    }
-    return { ok: true, detail: '' };
-  }
-
-  function ntfyProblemMessage() {
-    return `🔔 新题已布置\n✏️ 请返回课堂做答`;
   }
 
   // 课件包含历史题目，只用于补全内容，不加入实时事件去重集。
@@ -584,8 +545,8 @@ SOFTWARE.
     return rec;
   }
 
-  async function alertPipeline(rec, opts = {}) {
-    const flags = { sound: false, desktop: false, ntfy: null };
+  function alertPipeline(rec, opts = {}) {
+    const flags = { sound: false, desktop: false };
     const permission = opts.submitPermission;
     const submitTask = !opts.test && permission?.enabled && opts.submitTask?.lessonId === permission.lessonId
       ? opts.submitTask : null;
@@ -593,7 +554,6 @@ SOFTWARE.
     flags.sound = S.sound ? playAlertSound() : false;
     flags.desktop = S.desktop ? notifyDesktop('🔔 雨课堂新题', '新题已布置，请返回课堂做答') : false;
     if (S.titleFlash) startTitleFlash();
-    flags.ntfy = (await ntfyPush('🔔 雨课堂新题', ntfyProblemMessage(), { clickUrl: location.href })).ok;
     if (opts.test && opts.onAlert) opts.onAlert(flags);
 
     if (S.autoAsk || opts.test) {
@@ -1387,12 +1347,6 @@ SOFTWARE.
       h.push(`<label class="chk"><input type="checkbox" data-k="sound" ${S.sound ? 'checked' : ''}> 提示音</label>`);
       h.push(`<label class="chk"><input type="checkbox" data-k="desktop" ${S.desktop ? 'checked' : ''}> Windows 桌面通知</label>`);
       h.push(`<label class="chk"><input type="checkbox" data-k="titleFlash" ${S.titleFlash ? 'checked' : ''}> 标签页标题闪烁</label>`);
-      h.push(`<label class="chk"><input type="checkbox" data-k="ntfyEnabled" ${S.ntfyEnabled ? 'checked' : ''}> ntfy 推送到手机</label>`);
-      h.push(`<label class="fld">ntfy 服务器</label><input data-k="ntfyServer" value="${esc(S.ntfyServer)}" placeholder="https://ntfy.sh">`);
-      h.push(`<label class="fld">ntfy topic</label><input data-k="ntfyTopic" value="${esc(S.ntfyTopic)}" placeholder="例如 yuketang-a8K3mP7x">`);
-      h.push(`<div class="muted">填写手机 ntfy App 中订阅的 topic。请使用随机名称并妥善保管。</div>`);
-      h.push(`<div class="row"><button class="act" data-act="ntfy-test">🔔 测试推送</button><span id="ntfy-out" class="muted"></span></div>`);
-
       h.push(`<div class="sec">AI 识别</div>`);
       h.push(`<label class="fld">接口服务</label>
         <select data-k="provider">
@@ -1481,12 +1435,9 @@ SOFTWARE.
             const ok1 = S.sound ? playAlertSound() : false;
             const ok2 = S.desktop ? notifyDesktop('🔔 测试通知', '声音与通知正常') : false;
             if (S.titleFlash) startTitleFlash();
-            ntfyPush('ntfy 测试', '✅ ntfy 推送配置成功', { clickUrl: location.href })
-              .then((res) => {
-                if (!ok1 && !ok2 && !res.ok) {
-                  alert(`三个提醒通道均未触发：请检查设置里的开关、浏览器通知权限、ntfy 配置（${res.detail}），并先在页面上点击任意位置以解锁声音。`);
-                }
-              });
+            if (!ok1 && !ok2 && !S.titleFlash) {
+              alert('提醒未触发。请检查提醒设置或浏览器通知权限, 并点击页面解锁声音。');
+            }
           } else if (act === 'demo') { runDemo(); }
           else if (act === 'test' || act === 'test-again') { runSelfTest(); }
           else if (act === 'retry') {
@@ -1501,14 +1452,6 @@ SOFTWARE.
               uiState.modelsMsg = r.msg;
               if (r.ok) { uiState.textModelCustom = false; }
               render();
-            });
-          } else if (act === 'ntfy-test') {
-            const out = panelEl.querySelector('#ntfy-out');
-            const commitTopic = panelEl.querySelector('input[data-k="ntfyTopic"]');
-            if (commitTopic) { S.ntfyTopic = commitTopic.value.trim(); saveSettings(); }
-            if (out) out.textContent = '推送中…';
-            ntfyPush('ntfy 测试', '✅ ntfy 推送配置成功').then((res) => {
-              if (out) out.textContent = res.ok ? '✅ 已发出，请看手机' : `❌ ${res.detail}`;
             });
           } else if (act === 'conn-test') {
             uiState.modelsMsg = '测试连接中…'; render();
@@ -1711,7 +1654,7 @@ SOFTWARE.
     // 调试句柄不暴露设置对象，避免页面脚本读取 API key。
     try {
       unsafeWindow.__yuketangAnswerking = {
-        version: '1.1.1',
+        version: '1.1.2',
         session,
         Presentations,
         onWSFrame: (url, data) => onWSFrame(url, data),
