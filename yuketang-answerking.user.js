@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         雨课堂答题王
 // @namespace    yuketang-answerking.local
-// @version      1.1.2
+// @version      1.1.3
 // @description  提醒雨课堂来题，调用用户配置的 AI 生成参考答案，并在课堂设置允许时自动提交作答。
 // @author       dakangaa, yuketang-lite contributors
 // @homepageURL  https://github.com/dakangaa/yuketang-answerking
@@ -604,7 +604,7 @@ SOFTWARE.
       options.length ? '选项：\n' + options.map(o => o.key + '. ' + o.text).join('\n') : '',
       S.customPrompt,
       options.length || kind
-        ? '单选输出 [选项字母] 选项原文，多选用「、」分隔，例如 [A] 选项原文、[C] 选项原文。只填写选中的选项。无法确认选项字母时输出 [] 答案正文。'
+        ? '单选输出一个选项：先写半角左方括号 [，再写大写选项字母和半角右方括号 ]，然后写一个空格和选项原文，例如 [B] 工具应适配并固化过程。左右方括号都必须原样输出。多选时，每个选项都使用同样的格式，各项之间用顿号「、」分隔，例如 [A] 设计、[C] 部署。只填写选中的选项。无法确认选项字母时，输出一对空的半角方括号 []，再写一个空格和答案正文。'
         : '输出 [] 答案正文。',
       '无法作答时只输出 []。',
       '可在答案下一行添加「理由：」和说明，除此之外只输出答案。',
@@ -1654,7 +1654,7 @@ SOFTWARE.
     // 调试句柄不暴露设置对象，避免页面脚本读取 API key。
     try {
       unsafeWindow.__yuketangAnswerking = {
-        version: '1.1.2',
+        version: '1.1.3',
         session,
         Presentations,
         onWSFrame: (url, data) => onWSFrame(url, data),

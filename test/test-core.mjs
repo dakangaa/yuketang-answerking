@@ -272,7 +272,8 @@ check('默认自动提交，课件补齐单选题型和字母', () => {
   assert.strictEqual(single.aiAnswer, aiReply);
   assert.strictEqual(single.submitStatus, '答案已提交');
   assert.match(calls.chat.at(-1).messages[0].content, /B\. 诊断 Diagnosing/);
-  assert.match(calls.chat.at(-1).messages[0].content, /\[A\] 选项原文、\[C\] 选项原文/);
+  assert.match(calls.chat.at(-1).messages[0].content, /半角左方括号 \[.*半角右方括号 \].*左右方括号都必须原样输出/);
+  assert.match(calls.chat.at(-1).messages[0].content, /\[A\] 设计、\[C\] 部署/);
   assert.doesNotMatch(calls.chat.at(-1).messages[0].content, /[{}]/);
   assert.deepStrictEqual(calls.answers[0].body.result, ['B']);
   assert.strictEqual(calls.answers[0].headers.Authorization, 'Bearer classroom-token');
